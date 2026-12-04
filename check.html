@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>كوجك للأدوات المنزلية - كشف السعر</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#080c14;--card:#101726;--inner:#1a2336;--line:#1e293b;--green:#10b981;--green2:#34d399;--text:#f8fafc;--mut:#94a3b8;--yellow:#fbbf24;--red:#ef4444}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'IBM Plex Sans Arabic','Segoe UI',system-ui,Tahoma,sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden;user-select:none}
+header{background:var(--card);padding:0 30px;border-bottom:2px solid var(--line);display:flex;justify-content:space-between;align-items:center;height:75px;flex:none}
+header h1{font-size:1.8rem;font-weight:700}
+#badge{background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.4);color:var(--green2);padding:8px 18px;border-radius:30px;font-size:.95rem;font-weight:600}
+#badge.warn{background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.4);color:var(--yellow)}
+main{flex:1;padding:25px;display:flex}
+.box{flex:1;background:var(--card);border:2px solid var(--line);border-radius:24px;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:25px 30px;text-align:center;transition:border-color .2s,box-shadow .2s}
+.box.ok{border-color:var(--green);box-shadow:0 0 45px rgba(16,185,129,.25)}
+.box.no{border-color:var(--red);box-shadow:0 0 45px rgba(239,68,68,.25)}
+.hello{color:var(--mut);font-size:2.4rem;font-weight:600;line-height:1.6}
+.hello small{display:block;font-size:1.3rem;color:#64748b}
+.card{display:none;flex-direction:column;align-items:center;gap:22px;width:100%;max-width:900px}
+.lbl{color:var(--mut);font-size:1rem;font-weight:700}
+#pName{font-size:clamp(2.2rem,4vw,4rem);font-weight:700;line-height:1.25}
+#pNotes{font-size:1.2rem;color:var(--yellow);font-weight:600;min-height:24px}
+.pb{background:var(--inner);padding:16px 20px;border-radius:18px;border:2px solid var(--line);width:100%;display:flex;flex-direction:column;align-items:center}
+.pb.old{border-color:rgba(251,191,36,.3);background:rgba(251,191,36,.05)}
+.pt{color:var(--mut);font-size:1.1rem;font-weight:700;margin-bottom:2px}
+.pv{display:flex;gap:14px;align-items:baseline;direction:ltr}
+.pv b{font-size:clamp(3rem,6vw,5.5rem);font-weight:700;color:var(--green2);line-height:1.1}
+.pv span{font-size:1.8rem;font-weight:700;color:var(--green2)}
+.pb.old .pv b,.pb.old .pv span{color:var(--yellow)}
+.box.no #pName{color:var(--red)}
+#also{color:var(--yellow);font-size:1rem;min-height:20px}
+foot{display:block}
+.note{position:fixed;bottom:10px;left:0;right:0;text-align:center;color:#475569;font-size:.85rem}
+
+</style>
+</head>
+<body>
+<header><div id="badge">جاري التحميل...</div><h1>كوجك للأدوات المنزلية - كشف السعر</h1></header>
+<main><div class="box" id="box">
+  <div class="hello" id="hello">أهلاً وسهلاً بك<small>ضع القطعة أمام قارئ الباركود</small><small id="empty" style="display:none;color:#fbbf24">افتح نظام البيع وسجّل الدخول مرة واحدة على هذا الجهاز لتحميل الأسعار</small></div>
+  <div class="card" id="card">
+    <div><div class="lbl">اسم المنتج</div><div id="pName">--</div><div id="pNotes"></div></div>
+    <div class="pb"><div class="pt">السعر بالليرة السورية الجديدة</div><div class="pv"><span>ل.س جديدة</span><b id="pNew">--</b></div></div>
+    <div class="pb old"><div class="pt">السعر بالليرة السورية القديمة</div><div class="pv"><span>ل.س قديمة</span><b id="pOld">--</b></div></div>
+    <div id="also"></div>
+  </div>
+</div></main>
+<div class="note">تُدار القارئات من نظام البيع ← الإدارة ← قارئات الباركود</div>
+<script>
+'use strict';
+/* ===== helpers ===== */
+const $=(s,e=document)=>e.querySelector(s);
+const $$=(s,e=document)=>[...e.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nd=s=>String(s??'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
+const num=s=>{const v=parseFloat(nd(s).replace(/[,٬\s]/g,'').replace('٫','.'));return isFinite(v)?v:0};
+const fmt=n=>{n=Math.round(Number(n)||0);return (n<0?'-':'')+String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g,',')};
+const pad=(n,l=2)=>String(n).padStart(l,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const hms=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const hm=t=>String(t||'').slice(0,5);
+const isYmd=s=>/^\d{4}-\d{2}-\d{2}$/.test(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const normAr=s=>nd(String(s??'')).toLowerCase().replace(/[ً-ٰٟـ]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/\s+/g,' ').trim();
+const normCode=s=>{let c=nd(String(s??'')).replace(/\s+/g,'').toUpperCase();if(/^\d+$/.test(c))c=c.replace(/^0+(?=\d)/,'');return c};
+const splitCodes=s=>String(s??'').split(/[,;،\n]+/).map(x=>x.trim()).filter(Boolean);
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const hasAr=s=>/[؀-ۿ]/.test(s);
+const sha=async t=>{if(!(window.crypto&&crypto.subtle))throw new Error('يتطلب الموقع اتصالا آمنا (https)');const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')};
+const hashPin=pin=>sha('kojak-pos|'+nd(pin).trim());
+const b64=u8=>{let s='';const C=0x8000;for(let i=0;i<u8.length;i+=C)s+=String.fromCharCode.apply(null,u8.subarray(i,i+C));return btoa(s)};
+
+/* ===== IndexedDB ===== */
+const DB=(()=>{let p;
+  const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('kojak-pos',1);
+    r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('kv');d.createObjectStore('queue',{keyPath:'id',autoIncrement:true})};
+    r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+  const tx=async(s,m,f)=>{const d=await open();return new Promise((res,rej)=>{const t=d.transaction(s,m);const rq=f(t.objectStore(s));
+    t.oncomplete=()=>res(rq&&rq.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})};
+  return{get:k=>tx('kv','readonly',s=>s.get(k)),set:(k,v)=>tx('kv','readwrite',s=>s.put(v,k)),del:k=>tx('kv','readwrite',s=>s.delete(k)),
+    qAdd:o=>tx('queue','readwrite',s=>s.add(o)),qAll:()=>tx('queue','readonly',s=>s.getAll()),qDel:id=>tx('queue','readwrite',s=>s.delete(id))};
+})();
+
+/* ===== zip / xlsx (no external libraries) ===== */
+const crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=crcT[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+const ENC=new TextEncoder(),DEC=new TextDecoder();
+
+function zipStore(files){
+  const parts=[],cen=[];let off=0;
+  for(const f of files){
+    const nm=ENC.encode(f.name),crc=crc32(f.data),sz=f.data.length;
+    const lh=new DataView(new ArrayBuffer(30));
+    lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(12,0x21,true);
+    lh.setUint32(14,crc,true);lh.setUint32(18,sz,true);lh.setUint32(22,sz,true);lh.setUint16(26,nm.length,true);
+    parts.push(new Uint8Array(lh.buffer),nm,f.data);
+    const ch=new DataView(new ArrayBuffer(46));
+    ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(14,0x21,true);
+    ch.setUint32(16,crc,true);ch.setUint32(20,sz,true);ch.setUint32(24,sz,true);ch.setUint16(28,nm.length,true);ch.setUint32(42,off,true);
+    cen.push(new Uint8Array(ch.buffer),nm);off+=30+nm.length+sz;
+  }
+  let cs=0;cen.forEach(p=>cs+=p.length);
+  const e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+
+async function zipRead(buf){
+  const u=new Uint8Array(buf),dv=new DataView(buf);let e=u.length-22;
+  while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('الملف ليس بصيغة Excel صالحة');
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const ents={};
+  for(let i=0;i<n;i++){
+    if(dv.getUint32(p,true)!==0x02014b50)break;
+    const m=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+    ents[DEC.decode(u.subarray(p+46,p+46+nl))]={m,cs,lo};p+=46+nl+xl+cl;
+  }
+  const get=async name=>{const en=ents[name];if(!en)return null;
+    const nl=dv.getUint16(en.lo+26,true),xl=dv.getUint16(en.lo+28,true),s=en.lo+30+nl+xl,raw=u.subarray(s,s+en.cs);
+    if(en.m===0)return raw;
+    const ds=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(ds).arrayBuffer())};
+  return{names:Object.keys(ents),text:async n=>{const d=await get(n);return d?DEC.decode(d):null}};
+}
+
+async function readXlsx(file){
+  const z=await zipRead(await file.arrayBuffer());
+  const P=s=>new DOMParser().parseFromString(s,'application/xml');
+  const wb=P(await z.text('xl/workbook.xml')),rels=P(await z.text('xl/_rels/workbook.xml.rels'));
+  const rmap={};[...rels.getElementsByTagName('Relationship')].forEach(r=>rmap[r.getAttribute('Id')]=r.getAttribute('Target'));
+  let ss=[];const sst=await z.text('xl/sharedStrings.xml');
+  if(sst)ss=[...P(sst).getElementsByTagName('si')].map(si=>{let t='';for(const x of si.getElementsByTagName('t')){if(x.parentNode.nodeName==='rPh')continue;t+=x.textContent}return t});
+  const out={};
+  for(const s of wb.getElementsByTagName('sheet')){
+    const name=s.getAttribute('name');
+    const rid=s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||s.getAttribute('r:id');
+    let tg=rmap[rid];if(!tg)continue;tg=tg.startsWith('/')?tg.slice(1):'xl/'+tg;
+    const xml=await z.text(tg);if(!xml)continue;
+    const rows=[];
+    for(const c of P(xml).getElementsByTagName('c')){
+      const m=/^([A-Z]+)(\d+)$/.exec(c.getAttribute('r')||'');if(!m)continue;
+      let col=0;for(const ch of m[1])col=col*26+ch.charCodeAt(0)-64;col--;const r=+m[2]-1;if(col>40)continue;
+      const t=c.getAttribute('t'),v=c.getElementsByTagName('v')[0];let val=null;
+      if(t==='inlineStr')val=[...c.getElementsByTagName('t')].map(x=>x.textContent).join('');
+      else if(v){const tx=v.textContent;val=t==='s'?ss[+tx]:t==='str'?tx:t==='b'?tx==='1':t==='e'?null:parseFloat(tx)}
+      if(val===null||val===undefined||val==='')continue;
+      (rows[r]||(rows[r]=[]))[col]=val;
+    }
+    out[name]=Array.from(rows,r=>r||[]);
+  }
+  return out;
+}
+
+const colL=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+const xesc=s=>String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+function writeXlsx(sheets){
+  const files=[];const add=(n,s)=>files.push({name:n,data:ENC.encode(s)});
+  const H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  add('[Content_Types].xml',H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+
+    sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')+'</Types>');
+  add('_rels/.rels',H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  add('xl/workbook.xml',H+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>'+
+    sheets.map((s,i)=>`<sheet name="${xesc(s.name.replace(/[\[\]:*?\/\\]/g,' ').slice(0,31))}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')+'</sheets></workbook>');
+  add('xl/_rels/workbook.xml.rels',H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+    sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')+
+    `<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
+  add('xl/styles.xml',H+'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8ECEF"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+  sheets.forEach((s,i)=>{
+    const rows=s.rows.map((r,ri)=>`<row r="${ri+1}">`+r.map((v,ci)=>{
+      if(v===null||v===undefined||v==='')return'';const ref=colL(ci)+(ri+1);
+      if(typeof v==='number'&&isFinite(v))return`<c r="${ref}" s="${ri===0?1:2}"><v>${v}</v></c>`;
+      return`<c r="${ref}" t="inlineStr" s="${ri===0?1:0}"><is><t xml:space="preserve">${xesc(v)}</t></is></c>`}).join('')+'</row>').join('');
+    const cols=s.widths?'<cols>'+s.widths.map((w,k)=>`<col min="${k+1}" max="${k+1}" width="${w}" customWidth="1"/>`).join('')+'</cols>':'';
+    add(`xl/worksheets/sheet${i+1}.xml`,H+`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${rows}</sheetData></worksheet>`);
+  });
+  return zipStore(files);
+}
+
+/* ===== PDF (JPEG pages) ===== */
+function buildPdf(pages){
+  const PW=595.28,PH=841.89,chunks=[];let len=0;const offs=[];
+  const push=x=>{const b=typeof x==='string'?ENC.encode(x):x;chunks.push(b);len+=b.length};
+  push(new Uint8Array([0x25,0x50,0x44,0x46,0x2D,0x31,0x2E,0x34,0x0A,0x25,0xE2,0xE3,0xCF,0xD3,0x0A]));
+  const n=pages.length;
+  offs[1]=len;push('1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n');
+  offs[2]=len;push(`2 0 obj\n<</Type/Pages/Count ${n}/Kids[${pages.map((_,i)=>`${3+i*3} 0 R`).join(' ')}]>>\nendobj\n`);
+  pages.forEach((p,i)=>{
+    const po=3+i*3,co=po+1,io=po+2;
+    offs[po]=len;push(`${po} 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${PW} ${PH}]/Resources<</XObject<</Im0 ${io} 0 R>>>>/Contents ${co} 0 R>>\nendobj\n`);
+    const c=`q ${PW} 0 0 ${PH} 0 0 cm /Im0 Do Q`;
+    offs[co]=len;push(`${co} 0 obj\n<</Length ${c.length}>>\nstream\n${c}\nendstream\nendobj\n`);
+    offs[io]=len;push(`${io} 0 obj\n<</Type/XObject/Subtype/Image/Width ${p.w}/Height ${p.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${p.jpeg.length}>>\nstream\n`);
+    push(p.jpeg);push('\nendstream\nendobj\n');
+  });
+  const total=3+n*3,xr=len;
+  push(`xref\n0 ${total}\n0000000000 65535 f \n`);
+  for(let i=1;i<total;i++)push(String(offs[i]).padStart(10,'0')+' 00000 n \n');
+  push(`trailer\n<</Size ${total}/Root 1 0 R>>\nstartxref\n${xr}\n%%EOF`);
+  return new Blob(chunks,{type:'application/pdf'});
+}
+const canvasJpeg=(c,q=.9)=>new Promise(res=>c.toBlob(async b=>res(new Uint8Array(await b.arrayBuffer())),'image/jpeg',q));
+
+/* ===== barcode readers: registry + routing of scans between the POS and price-check windows ===== */
+const Readers=(()=>{
+  const KEY='kojak_readers';
+  const list=()=>{try{const l=JSON.parse(localStorage.getItem(KEY));return Array.isArray(l)?l:[]}catch(e){return[]}};
+  const save=l=>{try{localStorage.setItem(KEY,JSON.stringify(l))}catch(e){}};
+  return{list,
+    add(r){const l=list();l.push({id:Date.now().toString(36),...r});save(l)},
+    remove(id){save(list().filter(r=>r.id!==id))}};
+})();
+const sigOf=x=>x.c+'|'+x.s;
+const isDigKey=k=>/^[0-9]$/.test(nd(k));
+const prefixOf=ev=>{const p=[];for(const x of ev){if(isDigKey(x.k))break;p.push(x)}return p};
+const Scan=(()=>{
+  const MOD=['Shift','Control','Alt','Meta','CapsLock','AltGraph','NumLock'];
+  let ev=[],last=0,cfg=null,learn=null,learnT=0,bc=null;const pending=new Map();
+  function deliver(target,code){
+    if(target===cfg.name)return cfg.onScan(code);
+    if(!bc)return cfg.onMissing&&cfg.onMissing(target);
+    const id=Math.random().toString(36).slice(2);
+    pending.set(id,setTimeout(()=>{pending.delete(id);cfg.onMissing&&cfg.onMissing(target)},500));
+    bc.postMessage({t:'scan',to:target,code,id});
+  }
+  function route(a){
+    const regs=Readers.list();let best=null;
+    for(const r of regs){const p=r.prefix||[];if(p.length&&p.length<a.length&&(!best||p.length>best.prefix.length)&&p.every((s,i)=>sigOf(a[i])===s))best=r}
+    let target,rest=a;
+    if(best){target=best.target;rest=a.slice(best.prefix.length)}
+    else{
+      const d=regs.find(r=>!(r.prefix||[]).length);
+      if(d)target=d.target;
+      else{const ts=new Set(regs.filter(r=>(r.prefix||[]).length).map(r=>r.target));
+        target=ts.size===1?(ts.has('check')?'pos':'check'):cfg.name}
+    }
+    deliver(target,rest.map(x=>x.k).join(''));
+  }
+  function init(c){
+    cfg=c;
+    try{bc=new BroadcastChannel('kojak-scan');bc.onmessage=m=>{const d=m.data||{};
+      if(d.t==='scan'&&d.to===cfg.name){bc.postMessage({t:'ack',id:d.id});cfg.onScan(d.code)}
+      else if(d.t==='ack'){const h=pending.get(d.id);if(h){clearTimeout(h);pending.delete(d.id)}}}}catch(e){bc=null}
+    document.addEventListener('keydown',e=>{
+      if(e.ctrlKey||e.altKey||e.metaKey||MOD.includes(e.key))return;
+      if(!learn&&!cfg.accept(e))return;
+      const now=performance.now();if(now-last>120)ev=[];last=now;
+      if(e.key==='Enter'){const a=ev;ev=[];
+        if(a.length>=4){e.preventDefault();if(e.target&&e.target.tagName==='INPUT'){e.stopPropagation();e.target.value=''}
+          if(learn){e.stopPropagation();const f=learn;learn=null;clearTimeout(learnT);f(a)}else route(a)}
+        return}
+      if(e.key.length===1){ev.push({k:e.key,c:e.code,s:e.shiftKey?1:0});if(learn)e.preventDefault()}
+    },true);
+  }
+  return{init,
+    learnNext(f){learn=f;clearTimeout(learnT);learnT=setTimeout(()=>{learn=null},180000)},
+    cancelLearn(){learn=null;clearTimeout(learnT)},
+    get learning(){return !!learn}};
+})();
+
+let items=[],links=[],byId=new Map(),codes=new Map(),invUpdated='',lastLoad=0;
+function buildIdx(){
+  byId=new Map();codes=new Map();
+  const add=(c,it)=>{const k=normCode(c);if(!k)return;const a=codes.get(k);if(!a)codes.set(k,[it]);else if(!a.includes(it))a.push(it)};
+  for(const it of items){it.id=String(it.id);byId.set(it.id,it);add(it.id,it);add(it.ship,it);splitCodes(it.barcode).forEach(b=>add(b,it))}
+  for(const l of links){const it=byId.get(String(l.productId));if(it)add(l.barcode,it)}
+}
+async function load(){
+  try{const inv=await DB.get('inv');if(inv){items=inv.items||[];links=inv.links||[];invUpdated=inv.updated||''}}catch(e){}
+  lastLoad=Date.now();buildIdx();paintBadge();
+}
+function paintBadge(){
+  const b=$('#badge');
+  if(!items.length){b.className='warn';b.textContent='لم تُحمّل الأسعار بعد';$('#empty').style.display='block'}
+  else{b.className='';b.textContent=`النظام جاهز (${items.length} منتج)`;$('#empty').style.display='none'}
+}
+let ctx;function beep(ok){try{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();const o=ctx.createOscillator(),g=ctx.createGain();o.connect(g);g.connect(ctx.destination);
+  o.frequency.value=ok?880:220;g.gain.value=.12;o.start();o.stop(ctx.currentTime+(ok?.1:.3))}catch(e){}}
+function show(code){
+  code=nd(code).trim();if(!code)return;
+  if(Date.now()-lastLoad>20000)load();
+  let ms=codes.get(normCode(code));
+  const box=$('#box');box.classList.remove('ok','no');void box.offsetWidth;
+  $('#hello').style.display='none';$('#card').style.display='flex';
+  if(ms&&ms.length){
+    const it=ms[0];box.classList.add('ok');beep(true);
+    $('#pName').textContent=it.name;$('#pNotes').textContent=it.notes||'';
+    $('#pNew').textContent=fmt(it.new);$('#pOld').textContent=fmt(it.old||it.new*100);
+    $('#also').textContent=ms.length>1?'يوجد منتجات أخرى بنفس الرمز: '+ms.slice(1,4).map(x=>x.name).join(' — '):'';
+  }else{
+    box.classList.add('no');beep(false);
+    $('#pName').textContent='القطعة غير مسجلة بالنظام';$('#pNotes').textContent='الرمز الممسوح: '+code;
+    $('#pNew').textContent='—';$('#pOld').textContent='—';$('#also').textContent='';
+  }
+}
+Scan.init({name:'check',accept:e=>!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName),onScan:show,
+  onMissing:()=>{const b=$('#badge');b.className='warn';b.textContent='نظام البيع غير مفتوح';setTimeout(paintBadge,2500)}});
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+load();setInterval(load,30000);
+addEventListener('focus',load);
+
+</script>
+</body>
+</html>
